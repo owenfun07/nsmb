@@ -15,7 +15,7 @@ label{display:block;margin:18px 0 8px;font-size:13px;font-weight:700}input,selec
 button{min-height:40px;padding:0 14px;margin-top:10px;border:0;border-radius:10px;background:#2865e8;color:white;font:inherit;font-size:13px;font-weight:750;cursor:pointer}button:hover{background:#1f55cb}button:disabled{cursor:wait;opacity:.55}.secondary{background:#edf3ff;color:#2858b5}.secondary:hover{background:#e0eaff}.danger{background:#fff0f0;color:#9c3434}.danger:hover{background:#ffe3e3}
 .card{padding:18px;border:1px solid #e3eaf5;border-radius:14px;background:#f8faff;margin:16px 0}.eyebrow{color:#78849a;font-size:11px;font-weight:800;letter-spacing:.08em}.hint{margin:8px 0 0;color:#7b879b;font-size:12px;line-height:1.45}
 .notice{display:none;margin-top:14px;padding:12px 13px;border-radius:11px;font-size:13px;line-height:1.5}.notice.show{display:block}.notice.info{color:#315b9d;background:#eef5ff}.notice.success{color:#17633d;background:#eaf8f0}.notice.error{color:#9c3434;background:#fff0f0}
-#dailyCode{margin-top:7px;font-size:32px;font-weight:800;letter-spacing:.22em}.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.topbar button{margin-top:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#dailyCode{margin-top:7px;font-size:32px;font-weight:800;letter-spacing:.22em}.nickname-preview{display:inline-block;min-width:150px;padding:12px 16px;border-radius:10px;background:#172033;color:#fff;font-size:22px;font-weight:800;text-align:center}.nickname-color-controls{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:end;margin-top:14px}.nickname-color-controls input[type=color]{width:72px;height:48px;padding:4px;cursor:pointer}.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.topbar button{margin-top:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .history-wrap{overflow-x:auto;margin-top:12px}table{width:100%;border-collapse:collapse;font-size:13px;min-width:590px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #e8edf5;vertical-align:top}th{color:#64718a;font-size:11px;text-transform:uppercase;letter-spacing:.06em}td{overflow-wrap:anywhere}.empty{color:#7b879b;text-align:center;padding:22px}.warning{margin-top:18px;padding:12px 13px;border:1px solid #f0e3c6;border-radius:11px;color:#795b22;background:#fffaf0;font-size:12px;line-height:1.5}
 .status{display:inline-block;padding:4px 8px;border-radius:20px;font-size:11px;font-weight:750}.enabled{background:#eaf8f0;color:#17633d}.disabled{background:#fff0f0;color:#9c3434}.role{color:#64718a;font-size:12px}
 [hidden]{display:none!important}footer{margin-top:22px;text-align:center;color:#98a2b3;font-size:11px}
@@ -66,6 +66,20 @@ button{min-height:40px;padding:0 14px;margin-top:10px;border:0;border-radius:10p
       </div>
       <button id="createAccountButton" type="button">Create account</button>
       <div id="createAccountNotice" class="notice" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card" id="nicknameColorCard" hidden>
+      <div class="eyebrow">PERSONAL SETTING · OWEN ONLY</div>
+      <h2 style="margin-top:6px">Multiplayer nickname color</h2>
+      <p class="hint">Choose the color used for Owen's nickname in multiplayer. The saved color is public so every player can see it, but only your Owen administrator account can change it.</p>
+      <div style="margin-top:15px"><div class="eyebrow" style="margin-bottom:8px">LIVE PREVIEW</div><div id="nicknameColorPreview" class="nickname-preview">Owen</div></div>
+      <div class="nickname-color-controls">
+        <div><label for="nicknameColorPicker">Color</label><input id="nicknameColorPicker" type="color" value="#FFFFFF" aria-label="Choose nickname color"></div>
+        <div><label for="nicknameColorHex">Hex value</label><input id="nicknameColorHex" type="text" value="#FFFFFF" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#4A90E2"></div>
+      </div>
+      <button id="saveNicknameColorButton" type="button">Save nickname color</button>
+      <div id="nicknameColorNotice" class="notice" role="status" aria-live="polite"></div>
+      <p class="hint" id="nicknameColorStatus">Loading your saved color…</p>
     </section>
 
     <section class="card">
@@ -125,6 +139,7 @@ button{min-height:40px;padding:0 14px;margin-top:10px;border:0;border-radius:10p
 <script>
 const API_URL="https://script.google.com/macros/s/AKfycbzgKViY1qLJPqJCqOErjB0DsO95o61vA4lLcb00OSo5R1BlJ2P516jV0HzLeu-HuPzk/exec";
 const TOKEN_KEY="nsmb_admin_session";
+const PERSON_KEY="nsmb_admin_person";
 let currentIP="";
 let token=sessionStorage.getItem(TOKEN_KEY)||"";
 const $=id=>document.getElementById(id);
@@ -133,8 +148,8 @@ async function hashPassword(password){const bytes=new TextEncoder().encode(passw
 function api(action,params={}){return new Promise((resolve,reject)=>{const callback="nsmbAdmin_"+Math.random().toString(36).slice(2);const script=document.createElement("script");let done=false;const cleanup=()=>{if(done)return;done=true;clearTimeout(timer);script.remove();try{delete window[callback]}catch(_){window[callback]=undefined}};const timer=setTimeout(()=>{cleanup();reject(new Error("The access-control server took too long to respond."))},20000);window[callback]=result=>{cleanup();resolve(result)};script.onerror=()=>{cleanup();reject(new Error("Couldn't contact the access-control server."))};const url=new URL(API_URL);url.searchParams.set("action",action);url.searchParams.set("callback",callback);url.searchParams.set("_",Date.now());Object.entries(params).forEach(([k,v])=>url.searchParams.set(k,String(v)));script.src=url.toString();document.head.appendChild(script)})}
 async function getPublicIP(){try{const r=await fetch("https://api.ipify.org?format=json",{cache:"no-store"});if(!r.ok)throw new Error();const d=await r.json();return String(d.ip||"").trim()}catch(_){return ""}}
 function showDashboard(name){$("loginPanel").hidden=true;$("dashboard").hidden=false;$("adminName").textContent=name||"Administrator";detectIP();loadDailyCode();loadAccounts();loadAnnouncement();loadAdminHistory();loadSiteHistory()}
-function backToLogin(message){token="";sessionStorage.removeItem(TOKEN_KEY);$("dashboard").hidden=true;$("loginPanel").hidden=false;if(message)notice("loginNotice",message,"error")}
-async function login(){const password=$("loginPassword").value;if(!password){notice("loginNotice","Enter your administrator password.","error");return}const button=$("loginButton");button.disabled=true;button.textContent="Verifying…";try{const hash=await hashPassword(password);const ip=await getPublicIP();const result=await api("adminLogin",{hash,ip});if(result&&result.ok&&result.token){token=result.token;sessionStorage.setItem(TOKEN_KEY,token);$("loginPassword").value="";showDashboard(result.person,result.role)}else{notice("loginNotice",result&&result.error||"Administrator sign-in failed.","error")}}catch(error){notice("loginNotice",error.message,"error")}finally{button.disabled=false;button.textContent="Sign in"}}
+function backToLogin(message){token="";sessionStorage.removeItem(TOKEN_KEY);sessionStorage.removeItem(PERSON_KEY);$("dashboard").hidden=true;$("loginPanel").hidden=false;if(message)notice("loginNotice",message,"error")}
+async function login(){const password=$("loginPassword").value;if(!password){notice("loginNotice","Enter your administrator password.","error");return}const button=$("loginButton");button.disabled=true;button.textContent="Verifying…";try{const hash=await hashPassword(password);const ip=await getPublicIP();const result=await api("adminLogin",{hash,ip});if(result&&result.ok&&result.token){token=result.token;sessionStorage.setItem(TOKEN_KEY,token);sessionStorage.setItem(PERSON_KEY,String(result.person||""));$("loginPassword").value="";showDashboard(result.person,result.role)}else{notice("loginNotice",result&&result.error||"Administrator sign-in failed.","error")}}catch(error){notice("loginNotice",error.message,"error")}finally{button.disabled=false;button.textContent="Sign in"}}
 $("loginButton").addEventListener("click",login);$("loginPassword").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
 $("logoutButton").addEventListener("click",async()=>{try{if(token)await api("adminLogout",{token})}catch(_){}backToLogin("You have signed out.")});
 async function protectedCall(action,extra={}){if(!token)throw new Error("Your administrator session has ended. Please sign in again.");const result=await api(action,{...extra,token});if(result&&!result.ok&&/session|administrator/i.test(result.error||"")){backToLogin("Your session expired or is no longer valid. Please sign in again.");throw new Error(result.error)}return result}
@@ -213,7 +228,7 @@ $("clearAnnouncementButton").addEventListener("click",async()=>{
 });
 $("refreshAccountsButton").addEventListener("click",loadAccounts);
 $("hideUnrestrictedLogs").addEventListener("change",renderSiteHistory);
-if(token){protectedCall("adminHistory").then(r=>{if(r&&r.ok)showDashboard("Administrator",r.role||"Administrator");else backToLogin()}).catch(()=>backToLogin())}
+if(token){protectedCall("adminHistory").then(r=>{const savedPerson=sessionStorage.getItem(PERSON_KEY)||"";if(r&&r.ok&&savedPerson)showDashboard(savedPerson,r.role||"Administrator");else backToLogin("Please sign in again to verify your administrator account.")}).catch(()=>backToLogin())}
 </script>
 <script>
 let nsmbRole = "Administrator";
@@ -223,6 +238,9 @@ showDashboard = function(name, role) {
   baseShowDashboard(name);
   if (currentIP) $("ipToAdd").value = currentIP;
   $("adminRole").textContent = "(" + nsmbRole + ")";
+  const canEditNicknameColor = String(name || "") === "Owen" && nsmbRole === "Administrator";
+  $("nicknameColorCard").hidden = !canEditNicknameColor;
+  if (canEditNicknameColor) loadNicknameColor();
   const ro = nsmbRole === "Read Only Admin";
   $("createAccountCard").hidden = ro;
   $("announcementTitle").disabled = ro;
@@ -309,6 +327,58 @@ loadSiteHistory=async function(){
   try{const r=await protectedCall("adminSiteHistory",{date:d});if(!r||!r.ok)throw new Error(r&&r.error||"Could not load logs.");cachedSiteHistory=Array.isArray(r.history)?r.history:[];renderSiteHistory();$("siteHistoryHint").textContent="Showing "+cachedSiteHistory.length+" events from "+d+".";}
   catch(e){body.innerHTML='<tr><td colspan="7" class="empty">'+escapeHTML(e.message)+'</td></tr>';}
 };
+
+function updateNicknameColorPreview(value){
+  const color=String(value||"#FFFFFF").toUpperCase();
+  $("nicknameColorPreview").style.color=color;
+  $("nicknameColorHex").value=color;
+  $("nicknameColorPicker").value=color;
+}
+async function loadNicknameColor(){
+  const status=$("nicknameColorStatus");
+  status.textContent="Loading your saved color…";
+  $("saveNicknameColorButton").disabled=true;
+  try{
+    const r=await api("getNicknameColor");
+    if(!r||!r.ok)throw new Error(r&&r.error||"Could not load the saved nickname color.");
+    const color=String(r.color||"").toUpperCase();
+    updateNicknameColorPreview(/^#[0-9A-F]{6}$/.test(color)?color:"#FFFFFF");
+    status.textContent=color?"Saved color: "+color+". Everyone will see this color in supported multiplayer builds.":"No custom color saved yet. Choose a color and save it.";
+  }catch(e){
+    status.textContent=e.message;
+  }finally{
+    $("saveNicknameColorButton").disabled=false;
+  }
+}
+$("nicknameColorPicker").addEventListener("input",e=>updateNicknameColorPreview(e.target.value));
+$("nicknameColorHex").addEventListener("input",e=>{
+  const value=e.target.value.trim();
+  if(/^#[0-9A-Fa-f]{6}$/.test(value)){
+    $("nicknameColorPreview").style.color=value;
+    $("nicknameColorPicker").value=value;
+  }
+});
+$("saveNicknameColorButton").addEventListener("click",async()=>{
+  const color=$("nicknameColorHex").value.trim().toUpperCase();
+  if(!/^#[0-9A-F]{6}$/.test(color)){
+    notice("nicknameColorNotice","Enter a valid hex color, such as #4A90E2.","error");
+    return;
+  }
+  const button=$("saveNicknameColorButton");
+  button.disabled=true;button.textContent="Saving…";
+  try{
+    const r=await protectedCall("setNicknameColor",{color});
+    if(!r||!r.ok)throw new Error(r&&r.error||"Could not save the nickname color.");
+    updateNicknameColorPreview(r.color||color);
+    $("nicknameColorStatus").textContent="Saved color: "+(r.color||color)+". Everyone will see this color in supported multiplayer builds.";
+    notice("nicknameColorNotice","Your multiplayer nickname color has been saved.","success");
+  }catch(e){
+    notice("nicknameColorNotice",e.message,"error");
+  }finally{
+    button.disabled=false;button.textContent="Save nickname color";
+  }
+});
+
 const d=new Date(),pad=n=>String(n).padStart(2,"0"),today=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 $("adminHistoryDate").value=today;$("siteHistoryDate").value=today;
 $("adminHistoryDate").addEventListener("change",loadAdminHistory);
