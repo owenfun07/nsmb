@@ -766,36 +766,59 @@
       const abLaunchVersion = abLaunchParam ? normalizeSessionVersion(abLaunchParam) : null;
       let sessionVersion = abLaunchVersion || normalizeSessionVersion(localStorage.getItem('mario_last_session') || 'regular');
       let shouldSaveCoins = false;
-      let unityLoaderPromise = Promise.resolve();
+      let unityLoaderPromise = null;
+      let unityLoaderRequestId = 0;
 
       function prepareUnityLoader(versionKey) {
         const config = VERSION_CONFIG[versionKey] || VERSION_CONFIG.regular;
-        const loader = document.getElementById('unity-loader-script');
+        const requestId = ++unityLoaderRequestId;
+
+        // Load a fresh copy for each launch attempt. This avoids relying on a
+        // loader script that may have been sitting idle since the page opened.
+        const oldLoader = document.getElementById('unity-loader-script');
+        const loader = document.createElement('script');
+        loader.id = 'unity-loader-script';
+        loader.async = true;
+        if (oldLoader) oldLoader.remove();
+        window.createUnityInstance = undefined;
 
         unityLoaderPromise = new Promise((resolve, reject) => {
+          let settled = false;
+          const timeout = window.setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            loader.remove();
+            reject(new Error("Timed out while loading the Unity loader for " + config.productVersion + ". Please try again."));
+          }, 30000);
+
+          const finish = (callback, value) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timeout);
+            callback(value);
+          };
+
           loader.onload = () => {
+            if (requestId !== unityLoaderRequestId) return;
             const createUnityInstanceForVersion = window.createUnityInstance;
             if (typeof createUnityInstanceForVersion !== "function") {
-              reject(new Error("The Unity loader for " + config.productVersion + " loaded, but createUnityInstance was not available."));
+              finish(reject, new Error("The Unity loader for " + config.productVersion + " loaded, but createUnityInstance was not available."));
               return;
             }
-
-            resolve({
+            finish(resolve, {
               versionKey,
               createUnityInstance: createUnityInstanceForVersion
             });
           };
-          loader.onerror = () => reject(new Error("Could not load the Unity loader for " + config.productVersion));
-          loader.removeAttribute('src');
+          loader.onerror = () => {
+            finish(reject, new Error("Could not load the Unity loader for " + config.productVersion + ". Please check your connection and retry."));
+          };
           loader.src = config.loaderPath;
+          document.head.appendChild(loader);
         });
 
         return unityLoaderPromise;
       }
-
-      prepareUnityLoader(sessionVersion).catch((error) => {
-        console.error(error);
-      });
 
       window.onload = () => {
         shouldSaveCoins = localStorage.getItem('mario_save_coins') === 'true';
@@ -875,10 +898,7 @@
           sessionStorage.setItem('settings_applied', 'true');
           location.reload();
         } else {
-          prepareUnityLoader(sessionVersion).catch((error) => {
-            console.error(error);
-            alert("Could not load the selected Unity version.");
-          });
+          // The selected version's loader is fetched freshly when Launch is pressed.
           document.getElementById('settings-popup').style.display = 'none';
         }
       }
@@ -888,19 +908,30 @@
           window.nsmbAccessLaunchRequested = true;
           return;
         }
+        if (window.nsmbLaunchInProgress) return;
         window.nsmbAccessLaunchRequested = false;
-        document.getElementById('launch-screen').style.display = 'none';
-        unityLoaderPromise
+        window.nsmbLaunchInProgress = true;
+        const launchButton = document.getElementById('main-launch-btn');
+        const originalButtonText = launchButton.textContent;
+        launchButton.disabled = true;
+        launchButton.textContent = "LOADING UNITY...";
+        // Keep the welcome screen visible until the loader is confirmed ready.
+        // This prevents a blank black page if the script is slow or fails.
+        prepareUnityLoader(sessionVersion)
           .then((loadedLoader) => {
             if (!loadedLoader || loadedLoader.versionKey !== sessionVersion) {
               throw new Error("The selected Unity version loader was not the one that finished loading.");
             }
+            document.getElementById('launch-screen').style.display = 'none';
             startRegular(loadedLoader.createUnityInstance);
           })
           .catch((error) => {
             console.error(error);
             document.getElementById('launch-screen').style.display = 'flex';
-            alert("Could not load the selected Unity version.");
+            launchButton.disabled = false;
+            launchButton.textContent = originalButtonText;
+            window.nsmbLaunchInProgress = false;
+            alert(error.message || "Could not load the selected Unity version. Please try again.");
           });
       }
 
